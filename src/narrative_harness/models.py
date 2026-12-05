@@ -10,7 +10,33 @@ ENTITY_KEYS = {'id', 'type', 'name', 'aliases', 'owner_id', 'lifecycle', 'descri
                'cost', 'cooldown', 'quantity', 'limits', 'attributes', 'provenance', 'knowledge',
                'prerequisites', 'author_note', 'extensions'}
 POLICY_KEYS = {'id', 'target_ids', 'strength', 'effect', 'scope', 'author_note', 'provenance', 'extensions'}
-UNIT_KEYS = {'id', 'title', 'outline', 'entity_ids', 'pov_id', 'thread_ids', 'story_time', 'extensions'}
+UNIT_KEYS = {'id', 'title', 'outline', 'entity_ids', 'pov_id', 'thread_ids', 'story_time', 'extensions',
+             'beats', 'hook', 'state_hint', 'target_length'}
+FORMATS = {'novel', 'feature', 'series', 'short-drama', 'animation'}
+SCREEN_FORMATS = FORMATS - {'novel'}
+
+
+def validate_unit_craft(unit, entities):
+    """Optional craft fields used by writer briefs, lint and batch planning."""
+    if 'beats' in unit:
+        require(isinstance(unit['beats'], list) and all(isinstance(x, str) and x.strip() for x in unit['beats']), 'beats必须是非空字符串数组')
+    if 'hook' in unit:
+        text(unit['hook'], 'hook')
+    if 'state_hint' in unit:
+        hint = unit['state_hint']
+        require(isinstance(hint, dict), 'state_hint必须是 {实体ID: 本单元结束时状态说明} 对象')
+        for key, value in hint.items():
+            identifier(key)
+            require(key in entities, f'state_hint引用实体不存在：{key}')
+            text(value, f'state_hint.{key}')
+    if 'target_length' in unit:
+        length = unit['target_length']
+        object_keys(length, {'min', 'max'}, 'target_length')
+        require(length, 'target_length至少包含min或max')
+        for key, value in length.items():
+            require(type(value) is int and value > 0, f'target_length.{key}必须是正整数字符数')
+        if 'min' in length and 'max' in length:
+            require(length['min'] <= length['max'], 'target_length的min不能大于max')
 
 
 def object_keys(value, allowed, label):
@@ -134,6 +160,7 @@ def validate_state(entities, policies, units):
             require(ref in entities, f'章纲引用实体不存在：{ref}')
         if 'story_time' in unit:
             number(unit['story_time'], 'story_time')
+        validate_unit_craft(unit, entities)
     for key, policy in policies.items():
         validate_policy(policy)
         require(policy['id'] == key, 'policy键与ID不一致')

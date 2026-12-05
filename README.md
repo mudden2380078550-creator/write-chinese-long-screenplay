@@ -1,12 +1,14 @@
-# Narrative Harness 0.4.0
+# Narrative Harness 0.5.0
 
-面向中文小说与剧本的本地创作控制工具。AI负责理解与创作，本程序保存作品状态、构建上下文、检查候选并共同提交正文与状态。保留 `write-chinese-long-screenplay` 作为Codex Skill入口。
+面向中文长剧本（电影、剧集、短剧、动画）与长篇小说的本地创作控制工具。AI负责理解与创作，本程序保存作品状态、构建上下文、检查候选并共同提交正文与状态。保留 `write-chinese-long-screenplay` 作为Codex Skill入口。
+
+v0.5.0 起，Skill 编排采用**写手、提取、总审**三类子代理分离架构，并从**集纲/章纲已定**开始接手；扒剧、拆剧、策划、立项不在本工具范围内。
 
 工具源码、安装副本和作品目录彼此独立。本项目不会自动调用模型、同步云端或发布作品。
 
 ## 使用
 
-本项目自 v0.4.0 起采用本布局，`main` 即当前版本；旧版布局以 `legacy/` 形式保留在仓库内，历史 Release 与 tag 不受影响。下载请使用 [v0.4.0 Release](https://github.com/mudden2380078550-creator/write-chinese-long-screenplay/releases/tag/v0.4.0)，或直接克隆 `main`：
+本项目自 v0.4.0 起采用本布局，`main` 即当前版本；旧版布局以 `legacy/` 形式保留在仓库内，历史 Release 与 tag 不受影响。可以直接克隆 `main`：
 
 ```text
 git clone https://github.com/mudden2380078550-creator/write-chinese-long-screenplay.git narrative-harness
@@ -43,7 +45,14 @@ python scripts/install_skill.py --destination <skills目录>/write-chinese-long-
 
 工具Git仓库只管理工具；每本作品单独建目录、单独选择私有仓库或其他同步方式。本项目没有自动同步功能，同一本作品不要在多个设备同时写入。
 
-完整输入示例见 [工作流协议](integrations/write-chinese-long-screenplay/references/harness-workflow.md)。示范资料见 [examples/package.json](examples/package.json)。
+完整输入示例见 [工作流协议](integrations/write-chinese-long-screenplay/references/harness-workflow.md)。示范资料见 [examples/package.json](examples/package.json)，多代理剧本实跑样例见 [examples/multi-agent-sample/README.md](examples/multi-agent-sample/README.md)。
+
+## 多代理工作流与剧本支持
+
+- **三类子代理隔离**：`unit prepare` 除了生成供提取与审查使用的 `context.md`，还会额外生成纯创作简报 `writer_brief.md`（不含 run ID、实体 ID、JSON 字段或检查规则）。写手只看简报写正文，提取子代理将正文整理为候选 JSON，总审子代理结合 `unit check` 与 `unit lint` 报告把关。三类指令见 `integrations/write-chinese-long-screenplay/references/writer.md`、`extractor.md`、`reviewer.md`。
+- **剧本确定性 lint**（`unit lint`）：支持 `feature`、`series`、`short-drama`、`animation` 载体，校验场景标头、`人物：` 行、`△` 动作、对白、场号重复、空场、动作段心理描述、未知说话人与对白引号；不预设任何平台字数或题材硬线，仅在单元配置 `target_length` 时检查字符数区间。
+- **单元创作字段与批量波次**：单元支持可选字段 `beats`（节拍）、`hook`（结尾钩子）、`state_hint`（本单元结束状态说明）、`target_length`（`{min, max}`）。`batch plan` 根据 `state_hint` 是否覆盖共享实体来划分波次：同一波次可并行交给写手子代理，提取、check 与 accept 按顺序串行。
+- **锁版本兼容**：v0.5.0 可直接打开 v0.4.0 作品锁（`COMPATIBLE_VERSIONS`），无需迁移；使用了新单元字段的作品不能再用 0.4.0 打开。
 
 ## 主要命令
 
@@ -51,7 +60,8 @@ python scripts/install_skill.py --destination <skills目录>/write-chinese-long-
 | --- | --- |
 | project new/configure/doctor/recover | 创建、作者配置、完整性检查、恢复中断事务 |
 | import stage/apply | 原资料归档、接受审定后的结构化资料 |
-| unit prepare/submit/check/accept | 准备上下文、提交候选、检查、接受正文与状态 |
+| batch plan | 按 `state_hint` 划分并行波次并生成批量写作简报 |
+| unit prepare/lint/submit/check/accept | 准备双包、剧本格式预检、提交候选、检查、接受正文与状态 |
 | unit revalidate | 按新政策核对既有章节，不重扣资源 |
 | state show --before-unit | 查询某章写前状态 |
 | revision impact/fork | 影响范围、从写前状态创建独立修订作品 |

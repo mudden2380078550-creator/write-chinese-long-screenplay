@@ -1,43 +1,67 @@
 ---
 name: write-chinese-long-screenplay
-description: Use when creating, continuing, revising, or reviewing Chinese novels and screenplays that need persistent outlines, character state, abilities, inventory, continuity, or author controls, including projects started from a source package.
+description: Use when creating, continuing, revising, or reviewing Chinese screenplays (feature, series, short drama, animation) or novels that need persistent outlines, character state, abilities, inventory, continuity, or author controls. Drafts with isolated writer subagents, extracts state with an extractor, and gates acceptance with a reviewer, starting from an approved outline.
 ---
 
 # 中文长篇创作 Harness
 
-用本 Skill 处理创作意图，用附带 harness 程序保存和提交作品状态。工具与每本作品各自独立，聊天历史不作为正典存储。
+本 Skill 负责编排，附带的 harness 程序负责保存和提交作品状态。工具与每本作品各自独立，聊天历史不作为正典存储。
 
-入口为本 Skill 目录下的 `scripts/harness.py`，使用当前环境可用的 Python 3.10+ 执行。运行 `python <skill-dir>/scripts/harness.py --help` 查看命令。不要依赖上一次会话的 Python 绝对路径。
+入口为本 Skill 目录下的 `scripts/harness.py`，用当前环境的 Python 3.10+ 执行，`--help` 查看命令。不要依赖上一次会话的 Python 绝对路径。
+
+本 Skill 从**集纲/章纲已定**开始接手。扒剧、拆剧、策划、立项不在范围内；已有大纲通过资料包导入。
 
 ## 项目识别
 
-- 有 `project.json`：执行 `project doctor --project <作品目录>`，按 v3 流程工作。
-- 只有 `project.md`：这是旧剧本工程。旧脚本仍可用；迁移时执行 `project migrate --source <旧目录> --root <新目录>`。迁移复制原件，不猜历史状态；查看迁移报告的 unresolved。
-- 新项目：用户说“新建某项目并给资料包”即授权初始化、整理明确资料和提出创作建议。运行 `project new --root <作品目录> --title <书名> --format novel`；剧本按实际载体选择 format。作品不要放到 Skill 或工具源码里。
+- 有 `project.json`：执行 `project doctor --project <作品目录>`，按本流程工作。
+- 只有 `project.md`：旧 v2 剧本工程。迁移用 `project migrate --source <旧目录> --root <新目录>`，查看迁移报告的 unresolved。
+- 新项目：`project new --root <作品目录> --title <名称> --format <feature|series|short-drama|animation|novel>`。作品不要放进 Skill 或工具源码目录。
 
-## 资料包与自动填入
+## 资料包导入
 
-先读 [工作流与协议](references/harness-workflow.md)。执行 `import stage --project <目录> --source <资料包>` 后读取原件及提案。
+先读 [工作流与协议](references/harness-workflow.md)。`import stage --project <目录> --source <资料包>` 后读取原件与提案，由你把明确设定整理为 entities、policies、units 写入 `proposals/<source-id>.json`，再 `import apply`。冲突、推断和原创建议不冒充作者已定事实；只就影响方向的缺失或冲突询问作者，不要求作者手写 JSON。
 
-由你将用户明确设定整理为 entities、policies、units，写入 `proposals/<source-id>.json`。人物小传、背景、大纲长文保留在来源中，并通过 entity.description、provenance 及 unit.outline 带入本章；不要只归档却遗漏写作必需内容。未知段落完整保留；冲突、推断及原创建议不冒充作者已定事实。
+集纲建议补充这些可选字段，便于写手和批量规划：`beats`（节拍数组）、`hook`（结尾停在哪）、`state_hint`（`{实体ID: 本集结束时的状态说明}`）、`target_length`（`{min, max}` 字符数，仅在作者有要求时填写）。
 
-用户已经授权整理的明确事实，可执行 `import apply`。只就影响作品方向的冲突或缺失选择询问作者，不要求作者手写 JSON。不要把缺少能力限制解释成无限制能力。
+## 三类子代理
 
-## 写作与接受
+把创作和记账拆开，每个子代理只拿自己需要的材料，注意力集中在单一任务上。
 
-1. 章纲、人物、资源或作者政策调整，通过 `project configure --input <配置JSON>`；这是作者配置入口，普通剧情自动回写走候选提案。
-2. 写正文前执行 `unit prepare --unit <章节ID>`，实际读取返回的 context 文件。它含章纲、写前状态、政策和接场末段。预算不足须调整任务或预算。
-3. 写候选正文与 uses、state_changes、new_facts，再执行 `unit submit --run <ID> --input <候选JSON>`。uses 逐项提供正文原文证据；已声明技能使用会自动扣已配置的资源成本，不要重复扣减。
-4. 执行 `unit check`。结合上下文和正文做语义审查：真实使用与回忆/否定是否区分，人物是否知道该信息，数值和时间是否合理，作者禁令是否被绕过，新事实是否获授权。审查依据写入 review JSON，再用 `unit check --review <JSON>`；不能仅为了通过程序填 pass。
-5. 作者已授权写入正式章节且审查通过，执行 `unit accept`。若只要求试写/看候选，停在候选阶段。正式正文和状态由该命令一起提交。
-6. 下一章重新 prepare。换会话后从 project doctor、state show、章纲及未完成 runs 恢复工作。
+| 角色 | 读什么 | 产出 | 指令 |
+| --- | --- | --- | --- |
+| 写手 | 只读 `writer_brief.md`（打回时加修改意见） | 纯文本正文 | [writer.md](references/writer.md) |
+| 提取 | `context.md`、`run.json`、定稿正文 | 候选 JSON | [extractor.md](references/extractor.md) |
+| 总审 | `context.md`、`candidate.json`、check 与 lint 结果 | review JSON 或打回意见 | [reviewer.md](references/reviewer.md) |
 
-小说允许心理活动、引号对白和不同叙述视角；不要套用电影可拍摄性规则。剧本方法按需要阅读原有 `references/core-story-engine.md`、`references/scene-dialogue-performance.md`；中文局部审查可参考 `references/natural-chinese.md`，不要机械删除正常词汇。
+启动子代理时（如 `invoke_subagent`，`TypeName: "self"`），在提示词里写明它的角色、对应指令文件和输入文件的绝对路径。**不要**把 JSON 协议、检查规则或其他角色的指令交给写手。宿主不支持子代理时，在干净上下文里依次扮演三个角色，并保持同样的输入隔离。
+
+## 单元流程
+
+1. `unit prepare --project <目录> --unit <ID>` → 得到 `context_file`、`run_file`、`writer_brief_file`。预算不足时调整章纲范围或 `--budget`。
+2. **写手**按简报写正文，存为文件。
+3. `unit lint --project <目录> --unit <ID> --draft <正文文件>`：剧本格式与作者字数要求的机械检查。有 error 时把问题用自然语言转给写手修改，不必进入提取。
+4. **提取**产出候选 JSON → `unit submit --run <ID> --input <候选>` → `unit check --run <ID>`。
+5. **总审**读取 check 报告与 lint 结果，产出 review JSON → `unit check --run <ID> --review <JSON>`。
+   - `fail`：把正文问题转给写手重写（回到第 2 步，沿用同一 run），提取问题转给提取子代理。默认最多打回 2 轮，仍不通过就停下，把问题和候选交给作者裁定。
+6. 作者已授权写入正式章节且审查通过时，`unit accept --run <ID>`。只要求试写时停在候选阶段。
+7. 下一单元重新 prepare。换会话后从 `project doctor`、`state show`、章纲和未完成 runs 恢复。
+
+## 批量写作
+
+`batch plan --project <目录> [--from <ID>] [--size 5]` 列出接下来的单元，并在 `runs/batch-*/` 下为每个单元生成写作简报。
+
+- 同一 `wave` 的单元可以同时交给多个写手子代理。只有当前面单元的 `state_hint` 写明了共享人物或设定的结束状态时，后面的单元才会排进同一波次。
+- 正文全部写完后，**按章节顺序**逐个执行单元流程的第 1、3–6 步。prepare 生成的简报以真实写前状态为准；若与批量简报出入较大，交总审判断是否需要重写。
+- 提取、check、accept 永远串行，因为每个单元的写前状态取决于上一单元接受后的正典。
 
 ## 改稿与控制
 
-作者说“废弃影步”时保存独立 policy，保留角色获得过它的事实。用 scope 指明生效章节；allow_use=false 禁止发动，allow_mention 控制提及。
+作者要“废弃某能力”时，保存独立 policy，保留角色曾获得它的历史。scope 指定生效章节；`allow_use=false` 禁止发动，`allow_mention` 控制提及。
 
-最新章节用 `unit prepare --revision`；已有后续章节的历史变化先 `revision impact`，再用 `revision fork --project <原作品> --root <修订目录> --unit <起始章ID>` 建立修订副本。只重新核对既有章节可用 `unit revalidate --unit <ID> --review <JSON>`，不重复扣资源。历史未知或配置冲突按程序报告处理，不能用当前状态补造过去。
+最新单元改稿用 `unit prepare --revision`；已有后续单元的历史改动，先 `revision impact`，再 `revision fork --project <原作品> --root <修订目录> --unit <起始ID>`。只复核既有单元用 `unit revalidate --unit <ID> --review <JSON>`，不重复扣资源。
 
-不要直接编辑 canon、manuscript 或 project.json 绕过校验。WORKSPACE_CHANGED 表示正式文件被外部改动；RECOVERY_REQUIRED 先运行 project recover；REVISION_CONFLICT 重新读取项目并准备候选。Skill是流程入口，程序校验只覆盖已实现的确定性规则；语义和文学审查仍由作者/宿主负责。
+不要直接编辑 canon、manuscript 或 project.json 绕过校验。WORKSPACE_CHANGED 表示正式文件被外部改动；RECOVERY_REQUIRED 先 `project recover`；REVISION_CONFLICT 重新读取项目并准备候选。程序只覆盖已实现的确定性规则，语义和文学判断由总审与作者负责。
+
+## 写作方法参考
+
+需要深入时按需阅读兼容层里的原有参考：`references/core-story-engine.md`（场景因果与价值变化）、`references/dialogue-engine.md`（对白）、`references/scene-dialogue-performance.md`（调度与表演）、`references/chinese-screenplay-format.md`（格式）、`references/continuity-revision.md`（连续性）、`references/natural-chinese.md`（中文表达，不要机械删词）。

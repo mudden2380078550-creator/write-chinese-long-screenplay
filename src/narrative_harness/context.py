@@ -53,4 +53,4 @@ def build(root, unit_id, budget=14000):
             'selected_entities': sorted(selected), 'policies': policies, 'state_before': view,
             'unit': copy.deepcopy(unit), 'source_hashes': copy.deepcopy(data['metadata']['files']),
             'coverage': {'required_complete': True, 'semantic_review': False, 'budget_unit': 'characters'},
-            'omitted': [], 'characters': len(content)}
+            'omitted': [], 'characters': len(content), 'previous_tail': previous_text}

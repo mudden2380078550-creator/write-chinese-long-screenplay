@@ -2,9 +2,9 @@ import copy
 import re
 from uuid import uuid4
 
-from . import project, context, policy, state, transactions
+from . import project, context, policy, state, transactions, brief, screenplay
 from .errors import require, HarnessError
-from .models import object_keys, identifier, validate_state
+from .models import object_keys, identifier, validate_state, SCREEN_FORMATS
 from .storage import inside, read_json, write_json, atomic_text, encode, digest
 
 
@@ -36,7 +36,29 @@ def prepare(root, unit_id, budget=14000, revision_mode=False):
                status='prepared', revision_mode=revision_mode)
     write_json(run_path(root, run['id'], 'run.json'), run)
     atomic_text(run_path(root, run['id'], 'context.md'), run['context'])
+    selected = {k: v for k, v in pack['state_before']['entities'].items() if k in pack['selected_entities']}
+    atomic_text(run_path(root, run['id'], 'writer_brief.md'),
+                brief.render(current['metadata']['format'], current['metadata']['title'], pack['unit'],
+                             selected, pack['policies'], pack['previous_tail'],
+                             number=current['metadata']['units'].index(unit_id) + 1))
     return run
+
+
+def lint_draft(root, unit_id, draft):
+    """Mechanical screenplay lint for a plain-text draft, before extraction."""
+    current = project.load(root)
+    unit = next((u for u in current['units'] if u['id'] == unit_id), None)
+    require(unit is not None, '未知章节')
+    return screenplay.lint(draft, current['metadata']['format'], unit, _speaker_names(current['entities']))
+
+
+def _speaker_names(entities):
+    names = set()
+    for entity in entities.values():
+        if entity['type'] == 'character':
+            names.add(entity['name'])
+            names.update(entity.get('aliases', []))
+    return names
 
 
 def submit(root, run_id, candidate):
@@ -69,8 +91,10 @@ def evaluate(current, run, candidate, semantic_review):
         for key, entity in run['state_before']['entities'].items():
             if entity['type'] == 'ability' and policy.usage_in(candidate['draft'], entity) and key not in declared:
                 findings.append({'code': 'UNDECLARED_USE', 'severity': 'error', 'message': f'正文使用{key}但uses未声明；请补充状态消耗'})
-        if current['metadata']['format'] != 'novel':
-            require('△' in candidate['draft'], '剧本正文至少包含一个△动作段；无动作场景请拆分审定')
+        if current['metadata']['format'] in SCREEN_FORMATS:
+            checked = screenplay.lint(candidate['draft'], current['metadata']['format'], run['unit'],
+                                      _speaker_names(run['state_before']['entities']))
+            findings.extend(checked['findings'])
         require(not re.search(r'【待补】|\{\{|\b(?:TODO|TBD)\b', candidate['draft']), '正文仍有占位内容')
     except (HarnessError, KeyError, TypeError) as exc:
         findings.append({'code': getattr(exc, 'code', 'INVALID_CANDIDATE'), 'severity': 'error', 'message': str(exc)})

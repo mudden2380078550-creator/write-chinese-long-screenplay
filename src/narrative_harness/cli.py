@@ -2,7 +2,7 @@ import argparse
 import json
 import sys
 
-from . import __version__, project, workflow, imports, history, transactions, migration
+from . import __version__, project, workflow, imports, history, transactions, migration, batch
 from .errors import HarnessError, require
 from .storage import read_json
 
@@ -48,6 +48,16 @@ def parser():
             command.add_argument('--input', required=True)
         if action in {'check', 'revalidate'}:
             command.add_argument('--review', required=action == 'revalidate')
+    lint = units.add_parser('lint')
+    lint.add_argument('--project', required=True)
+    lint.add_argument('--unit', required=True)
+    lint.add_argument('--draft', required=True, help='写手交来的纯文本正文文件')
+    batches = groups.add_parser('batch').add_subparsers(dest='action', required=True, parser_class=Parser)
+    bplan = batches.add_parser('plan')
+    bplan.add_argument('--project', required=True)
+    bplan.add_argument('--from', dest='start')
+    bplan.add_argument('--size', type=int, default=5)
+    bplan.add_argument('--no-briefs', action='store_true')
     importer = groups.add_parser('import').add_subparsers(dest='action', required=True, parser_class=Parser)
     for action in ('stage', 'apply'):
         command = importer.add_parser(action)
@@ -89,7 +99,11 @@ def dispatch(a):
         if a.action == 'prepare':
             run = workflow.prepare(a.project, a.unit, a.budget, a.revision)
             return {key: run[key] for key in ('id', 'base_revision', 'unit_id', 'status', 'characters', 'coverage')} | {
-                'context_file': f"runs/{run['id']}/context.md", 'run_file': f"runs/{run['id']}/run.json"}
+                'context_file': f"runs/{run['id']}/context.md", 'run_file': f"runs/{run['id']}/run.json",
+                'writer_brief_file': f"runs/{run['id']}/writer_brief.md"}
+        if a.action == 'lint':
+            with open(a.draft, encoding='utf-8') as stream:
+                return workflow.lint_draft(a.project, a.unit, stream.read())
         if a.action == 'submit':
             return workflow.submit(a.project, a.run, read_json(a.input))
         if a.action == 'check':
@@ -97,6 +111,8 @@ def dispatch(a):
         if a.action == 'revalidate':
             return workflow.revalidate(a.project, a.unit, read_json(a.review))
         return workflow.accept(a.project, a.run)
+    if a.group == 'batch':
+        return batch.plan(a.project, a.start, a.size, not a.no_briefs)
     if a.group == 'import':
         return imports.stage(a.project, a.source) if a.action == 'stage' else imports.apply(a.project, a.proposal)
     if a.group == 'state':
@@ -117,7 +133,7 @@ def main(argv=None):
         sys.stdout.reconfigure(encoding='utf-8')
     try:
         data = dispatch(parser().parse_args(argv))
-        code = 1 if isinstance(data, dict) and data.get('status') in {'blocked', 'needs_review'} else 0
+        code = 1 if isinstance(data, dict) and data.get('status') in {'blocked', 'needs_review', 'errors'} else 0
         print(json.dumps({'ok': code == 0, 'code': 'OK' if code == 0 else 'REVIEW_REQUIRED', 'data': data}, ensure_ascii=False, indent=2))
         return code
     except (HarnessError, OSError, UnicodeError, KeyError, TypeError) as exc:

@@ -25,6 +25,13 @@
 
 长篇总纲可以作为独立来源归档；每章 `outline` 必须包含本章目标、必要的全局承诺、不得提前揭示的内容，不依赖未注入的长文。`entity_ids` 是精确依赖集合；人物自动扩展其持有的能力和资源。
 
+单元还支持以下可选创作与编排字段：
+
+- `beats`：非空字符串数组，按顺序列出本单元的关键节拍，会渲染进写手简报。
+- `hook`：非空字符串，指定本单元结尾停在哪里。
+- `state_hint`：`{实体ID: 本单元结束时的状态说明}` 对象，说明本单元结束后共享实体的预期状态；`batch plan` 据此判断后续单元能否并行起草。
+- `target_length`：`{"min": 正整数, "max": 正整数}`（至少填一项，单位为非空白字符数），仅在作者有篇幅要求时填写；工具不预设任何平台字数标准。
+
 支持 entity.type：character、resource、ability、item、quest、world-rule、faction、fact、progression。数值使用真数字，布尔用 true/false；不把字符串“false”当成布尔。
 
 entity可包含 description、mechanics、limits、attributes、knowledge、provenance、author_note、extensions；已实现明确成本检查。cooldown格式为 `{duration: 60, unit: "second", ready_at: 120}`，章纲story_time为明确的故事秒数；没有时间则不能宣称已冷却。物品消耗通过明确的state_changes记录，不能假设每次使用钥匙都会消耗钥匙。
@@ -33,9 +40,15 @@ entity可包含 description、mechanics、limits、attributes、knowledge、prov
 
 `import stage` 对TXT/Markdown保留完整原文、重复标题、未分类段；不会伪装成已完成语义抽取。宿主填写相应提案的 entities/policies/units 后，清楚分离 uncertainties，再执行import apply。原文明确事实可按已有授权接受；冲突未解决时apply返回1。
 
+## 写作简报、剧本预检与批量波次
+
+- `unit prepare` 除生成 `context.md` 与 `run.json` 外，还会生成 `writer_brief_file`（`runs/<run-id>/writer_brief.md`）。简报只含本单元任务、节拍、结尾钩子、自然语言形式的作者要求、相关人物与设定和上一单元结尾，刻意隐藏 `run_id`、`base_revision`、实体 ID、JSON 字段及检查规则。
+- `unit lint --project <root> --unit <ID> --draft <文本文件>` 对写手交来的纯文本做确定性检查：场景标头（剧集/短剧/动画要求 `<集-场> <地点> <时段> <内/外>`，电影为 `<场> <地点> <时段> <内/外>`）、`人物：` 行、`△` 动作段、对白格式、场号重复、空场、动作段心理描述、未知说话人、对白引号及作者配置的 `target_length`。存在 error 时退出码为 1。`unit check` 在剧本载体下会自动执行同样的 lint，error 会阻断接受，warning 由总审结合上下文裁定。
+- `batch plan --project <root> [--from <ID>] [--size 5] [--no-briefs]` 计算接下来的待写单元能否并行：若两个单元共享人物/实体且前面单元未在 `state_hint` 中覆盖该实体，后者排入下一波次；同一波次可并行交给写手子代理，但提取、`check` 与 `accept` 必须按章节顺序串行。默认在 `runs/batch-*/` 下生成供批量写作使用的简报和 `plan.json`。
+
 ## 候选与审查
 
-prepare返回run_id、base_revision及context/run文件相对路径；候选必须使用实际返回值。
+prepare返回run_id、base_revision、context/run文件及writer_brief_file相对路径；候选必须使用实际返回值。
 
 ```json
 {

@@ -2,7 +2,7 @@ import copy
 from pathlib import Path
 from uuid import uuid4
 
-from . import __version__, SCHEMA_VERSION
+from . import __version__, SCHEMA_VERSION, COMPATIBLE_VERSIONS
 from .errors import require
 from .models import validate_state, identifier, text
 from .storage import inside, encode, digest, read_json, write_json, atomic_text
@@ -70,7 +70,7 @@ def load(root):
         draft = inside(root, accepted['file']).read_text(encoding='utf-8').rstrip('\n')
         require(digest(draft) == event['draft_hash'], '正文与接受事件哈希不一致')
     lock_data = read_json(inside(root, 'harness.lock.json'))
-    require(lock_data.get('version') == __version__ and lock_data.get('schema_version') == SCHEMA_VERSION, '工具版本与作品锁不兼容')
+    require(lock_data.get('version') in COMPATIBLE_VERSIONS and lock_data.get('schema_version') == SCHEMA_VERSION, '工具版本与作品锁不兼容')
     # Recheck manifest and pending so a concurrent writer cannot return a mixed view.
     transactions.ensure_clean(root)
     require(read_json(inside(root, 'project.json'))['revision'] == metadata['revision'], '读取期间项目已改变', 'REVISION_CONFLICT', 3)

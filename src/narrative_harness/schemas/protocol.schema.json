@@ -52,7 +52,15 @@
         "id": {"$ref": "#/$defs/id"}, "title": {"type": "string", "minLength": 1},
         "outline": {"type": "string", "minLength": 1}, "entity_ids": {"$ref": "#/$defs/ids"},
         "pov_id": {"$ref": "#/$defs/id"}, "thread_ids": {"$ref": "#/$defs/ids"},
-        "story_time": {"type": "number", "minimum": 0}, "extensions": {"type": "object"}
+        "story_time": {"type": "number", "minimum": 0},
+        "beats": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "hook": {"type": "string", "minLength": 1},
+        "state_hint": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+        "target_length": {
+          "type": "object", "additionalProperties": false, "minProperties": 1,
+          "properties": {"min": {"type": "integer", "minimum": 1}, "max": {"type": "integer", "minimum": 1}}
+        },
+        "extensions": {"type": "object"}
       }
     },
     "candidate": {
